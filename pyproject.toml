@@ -3,7 +3,7 @@ name = "tijao_pos"
 authors = [
     { name = "Tijao", email = "dev@tijao.local"}
 ]
-description = "Point of sale and inventory for a small soda shop"
+description = "Point of sale and inventory for a retail shop"
 requires-python = ">=3.10"
 readme = "README.md"
 dynamic = ["version"]
