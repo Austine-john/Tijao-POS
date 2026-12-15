@@ -9,5 +9,6 @@ USER frappe
 WORKDIR /home/frappe/frappe-bench
 COPY --chown=frappe:frappe . apps/tijao_pos
 RUN env/bin/pip install --no-cache-dir -e apps/tijao_pos \
- && (grep -qx tijao_pos sites/apps.txt || echo tijao_pos >> sites/apps.txt) \
+ && (grep -qx tijao_pos sites/apps.txt || printf '\ntijao_pos\n' >> sites/apps.txt) \
+ && mkdir -p sites/assets \
  && ln -sfn ../apps/tijao_pos/tijao_pos/public sites/assets/tijao_pos
