@@ -1,0 +1,10 @@
+.git
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+# Built by the frontend image now; the backend doesn't serve the SPA.
+tijao_pos/public/frontend
+tijao_pos/www/pos.html
+Dockerfile
+.dockerignore

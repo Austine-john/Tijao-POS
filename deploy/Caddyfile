@@ -1,0 +1,27 @@
+{
+	# Per-request metrics (rate, status codes, latency) for Prometheus.
+	servers {
+		metrics
+	}
+}
+
+# Internal only: this port is never published, only containers on the compose network reach it.
+:2020 {
+	metrics /metrics
+}
+
+{$API_DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 50MB
+	}
+	# Only what the Vercel frontend needs; the Frappe desk (/app) and everything else
+	# is not exposed publicly. Remove this matcher if you want /app reachable.
+	@allowed path /api/* /files/* /private/* /assets/*
+	handle @allowed {
+		reverse_proxy backend:8000 {
+			header_up X-Frappe-Site-Name {$SITE_NAME}
+		}
+	}
+	respond 404
+}

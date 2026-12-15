@@ -1,0 +1,99 @@
+# Monitoring add-on. Run together with the main stack (same project, same network):
+#   docker compose -f compose.yaml -f monitoring/compose.yaml up -d
+# Nothing here is published to the internet. Grafana listens on 127.0.0.1:3000 only:
+#   ssh -L 3000:localhost:3000 user@vps   ->   http://localhost:3000
+
+services:
+  # Creates the least-privilege DB user the exporter logs in with (idempotent).
+  monitoring-db-user:
+    image: mariadb:10.6
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        mariadb -h db -uroot -p"$$DB_ROOT_PASSWORD" -e "
+          CREATE USER IF NOT EXISTS 'exporter'@'%' IDENTIFIED BY '$$EXPORTER_DB_PASSWORD' WITH MAX_USER_CONNECTIONS 3;
+          ALTER USER 'exporter'@'%' IDENTIFIED BY '$$EXPORTER_DB_PASSWORD';
+          GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.* TO 'exporter'@'%';"
+    environment:
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set in .env}
+      EXPORTER_DB_PASSWORD: ${EXPORTER_DB_PASSWORD:?set in .env}
+
+  mysqld-exporter:
+    image: prom/mysqld-exporter:v0.16.0
+    restart: unless-stopped
+    command:
+      - --mysqld.address=db:3306
+      - --mysqld.username=exporter
+      - --collect.info_schema.innodb_metrics
+      - --collect.global_status
+      - --collect.global_variables
+      - --collect.info_schema.processlist
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: ${EXPORTER_DB_PASSWORD:?set in .env}
+    depends_on:
+      monitoring-db-user: { condition: service_completed_successfully }
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    restart: unless-stopped
+    pid: host
+    command: ["--path.rootfs=/host", "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc|var/lib/docker/.+)($$|/)"]
+    volumes: ["/:/host:ro,rslave"]
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    restart: unless-stopped
+    privileged: true
+    command: ["--docker_only=true", "--housekeeping_interval=30s"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+
+  # Probes the app the way Vercel's proxy does: through to Frappe, DB included.
+  blackbox:
+    image: prom/blackbox-exporter:v0.25.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes: ["./monitoring/blackbox.yml:/etc/blackbox/blackbox.yml:ro"]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    depends_on: [mysqld-exporter, node-exporter, cadvisor, blackbox]
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    volumes: ["./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro"]
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus]
+
+volumes:
+  prometheus-data:
+  grafana-data:

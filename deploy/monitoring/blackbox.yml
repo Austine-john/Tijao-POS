@@ -1,0 +1,10 @@
+modules:
+  frappe_ping:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp: ["pong"]
+      headers:
+        X-Frappe-Site-Name: tijao.local   # keep in sync with SITE_NAME

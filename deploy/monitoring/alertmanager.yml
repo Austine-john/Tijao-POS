@@ -1,0 +1,18 @@
+# Where alerts go. Default: nowhere (alerts still show in Prometheus/Grafana).
+# To get notified, replace the receiver, e.g. email:
+#   receivers:
+#     - name: me
+#       email_configs:
+#         - to: you@example.com
+#           from: alerts@example.com
+#           smarthost: smtp.gmail.com:587
+#           auth_username: alerts@example.com
+#           auth_password: <app password>
+# or a Telegram/Slack/webhook receiver (see Alertmanager docs).
+route:
+  receiver: none
+  group_by: [alertname]
+  group_wait: 30s
+  repeat_interval: 4h
+receivers:
+  - name: none
