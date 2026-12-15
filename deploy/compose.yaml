@@ -1,0 +1,115 @@
+# Backend-only stack for the VPS. The frontend lives on Vercel, which proxies
+# /api, /files and /private to https://$API_DOMAIN (see frontend/vercel.json).
+# Caddy terminates TLS (automatic Let's Encrypt) and tells Frappe which site to serve.
+
+x-backend: &backend
+  image: ghcr.io/${GHCR_OWNER:-austine-john}/tijao-pos-backend:${IMAGE_TAG:-latest}
+  pull_policy: always
+  depends_on:
+    configurator:
+      condition: service_completed_successfully
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
+    - logs:/home/frappe/frappe-bench/logs
+  restart: unless-stopped
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set in .env}
+      SITE_NAME: ${SITE_NAME:-tijao.local}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [backend]
+    restart: unless-stopped
+
+  db:
+    image: mariadb:10.6
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --skip-character-set-client-handshake --skip-innodb-read-only-compatibility
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set in .env}
+    volumes: [db-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis-cache:
+    image: redis:6.2-alpine
+    restart: unless-stopped
+
+  redis-queue:
+    image: redis:6.2-alpine
+    volumes: [redis-queue-data:/data]
+    restart: unless-stopped
+
+  configurator:
+    <<: *backend
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -e
+        grep -qx tijao_pos sites/apps.txt || printf '\ntijao_pos\n' >> sites/apps.txt
+        mkdir -p sites/assets
+        ln -sfn ../apps/tijao_pos/tijao_pos/public sites/assets/tijao_pos
+        bench set-config -g db_host db
+        bench set-config -gp db_port 3306
+        bench set-config -g redis_cache redis://redis-cache:6379
+        bench set-config -g redis_queue redis://redis-queue:6379
+        bench set-config -g redis_socketio redis://redis-queue:6379
+        bench set-config -gp socketio_port 9000
+
+  # First deploy: creates the site. Every later deploy: runs `bench migrate` for the new image.
+  create-site:
+    <<: *backend
+    restart: "no"
+    depends_on:
+      configurator: { condition: service_completed_successfully }
+      db: { condition: service_healthy }
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -e
+        if [ -d "sites/$$SITE_NAME" ]; then
+          bench --site "$$SITE_NAME" migrate
+          exit 0
+        fi
+        bench new-site "$$SITE_NAME" --mariadb-user-host-login-scope='%' \
+          --admin-password "$$ADMIN_PASSWORD" --db-root-password "$$DB_ROOT_PASSWORD" \
+          --install-app erpnext --install-app tijao_pos --set-default
+    environment:
+      SITE_NAME: ${SITE_NAME:-tijao.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set in .env}
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set in .env}
+
+  backend:
+    <<: *backend
+    depends_on:
+      create-site: { condition: service_completed_successfully }
+    expose: ["8000"]
+
+  queue:
+    <<: *backend
+    depends_on:
+      create-site: { condition: service_completed_successfully }
+    command: ["bench", "worker", "--queue", "short,default,long"]
+
+  scheduler:
+    <<: *backend
+    depends_on:
+      create-site: { condition: service_completed_successfully }
+    command: ["bench", "schedule"]
+
+volumes:
+  db-data:
+  redis-queue-data:
+  sites:
+  logs:
+  caddy-data:

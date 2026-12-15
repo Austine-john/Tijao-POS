@@ -1,0 +1,29 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files: [/etc/prometheus/alerts.yml]
+alerting:
+  alertmanagers:
+    - static_configs: [{ targets: ["alertmanager:9093"] }]
+
+scrape_configs:
+  - job_name: mariadb
+    static_configs: [{ targets: ["mysqld-exporter:9104"] }]
+  - job_name: host
+    static_configs: [{ targets: ["node-exporter:9100"] }]
+  - job_name: containers
+    static_configs: [{ targets: ["cadvisor:8080"] }]
+  - job_name: caddy            # request rate, status codes, latency histogram
+    static_configs: [{ targets: ["caddy:2020"] }]
+  - job_name: app-ping         # end-to-end: Frappe answers and can reach the DB
+    metrics_path: /probe
+    params: { module: [frappe_ping] }
+    static_configs: [{ targets: ["http://backend:8000/api/method/ping"] }]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
