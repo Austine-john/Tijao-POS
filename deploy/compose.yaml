@@ -20,6 +20,8 @@ services:
     environment:
       API_DOMAIN: ${API_DOMAIN:?set in .env}
       SITE_NAME: ${SITE_NAME:-tijao.local}
+      # Space-separated IPs allowed to open the Frappe desk. Default: nobody.
+      ADMIN_IPS: ${ADMIN_IPS:-127.0.0.1}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
