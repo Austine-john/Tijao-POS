@@ -23,5 +23,16 @@
 			header_up X-Frappe-Site-Name {$SITE_NAME}
 		}
 	}
+	# Admin desk: only for the IPs listed in ADMIN_IPS (server .env, space-separated).
+	# Everyone else still gets 404. Frappe's own login still applies on top.
+	@admin {
+		path /app /app/* /login /update-password /desk /desk/*
+		remote_ip {$ADMIN_IPS}
+	}
+	handle @admin {
+		reverse_proxy backend:8000 {
+			header_up X-Frappe-Site-Name {$SITE_NAME}
+		}
+	}
 	respond 404
 }
