@@ -64,7 +64,7 @@ jobs:
     needs: image
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
-    environment: production
+    environment: POS-tijao
     steps:
       - uses: actions/checkout@v4
       - name: Deploy to VPS over SSH
