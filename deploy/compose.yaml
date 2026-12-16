@@ -28,7 +28,7 @@ services:
 
   db:
     image: mariadb:10.6
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --skip-character-set-client-handshake --skip-innodb-read-only-compatibility
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --skip-character-set-client-handshake
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set in .env}
     volumes: [db-data:/var/lib/mysql]
