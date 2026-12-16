@@ -84,4 +84,5 @@ jobs:
           scp -r -i ~/.ssh/id_deploy deploy/compose.yaml deploy/Caddyfile deploy/monitoring "$VPS_USER@$VPS_HOST:/opt/tijao-pos/"
           # The VPS keeps its own /opt/tijao-pos/.env (secrets never go through CI).
           printf '%s' "$GHCR_TOKEN" | $SSH "docker login ghcr.io -u $GHCR_USER --password-stdin"
-          $SSH 'cd /opt/tijao-pos && F="-f compose.yaml -f monitoring/compose.yaml" && docker compose $F pull --ignore-buildable && docker compose $F up -d --remove-orphans && docker image prune -f'
+          # Explicit -f flags (no $F variable): root's login shell on the VPS is zsh, which does not word-split it.
+          $SSH 'cd /opt/tijao-pos && docker compose -f compose.yaml -f monitoring/compose.yaml pull --ignore-buildable && docker compose -f compose.yaml -f monitoring/compose.yaml up -d --remove-orphans && docker image prune -f'
