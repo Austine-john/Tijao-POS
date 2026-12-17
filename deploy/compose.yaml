@@ -95,6 +95,21 @@ services:
     <<: *backend
     depends_on:
       create-site: { condition: service_completed_successfully }
+    # Same as the image's start.sh, but with Frappe's static handlers attached.
+    # Plain `frappe.app:application` never serves /assets or /files (only `bench serve`
+    # does; stock Frappe Docker relies on nginx for that), so the desk and login page
+    # come up unstyled and uploaded files 404.
+    command:
+      - /home/frappe/frappe-bench/env/bin/gunicorn
+      - --chdir=/home/frappe/frappe-bench/sites
+      - --bind=0.0.0.0:8000
+      - --threads=4
+      - --workers=2
+      - --worker-class=gthread
+      - --worker-tmp-dir=/dev/shm
+      - --timeout=120
+      - --preload
+      - frappe.app:application_with_statics()
     expose: ["8000"]
 
   queue:
