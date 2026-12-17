@@ -178,7 +178,9 @@ Create users in the desk (`/app/user`) and give them only `Tijao Cashier` and/or
 Fill the Excel master-data template, copy it into the container, dry-run, then import:
 ```
 docker compose exec -T backend sh -c 'cat > /tmp/items.xlsx' < items.xlsx
-docker compose exec backend bench --site tijao.local execute tijao_pos.setup.install.import_from_path --kwargs '{"path":"/tmp/items.xlsx","dry_run":1}'
+docker compose exec backend bench --site tijao.local execute \
+  tijao_pos.setup.install.import_from_path \
+  --kwargs '{"path":"/tmp/items.xlsx","dry_run":1}'
 # if errors == [], repeat with "dry_run":0
 ```
 The dry run writes nothing. A real import is idempotent; opening stock is posted only for
@@ -207,7 +209,8 @@ cd /opt/tijao-pos
 docker compose cp /var/backups/tijao/<stamp>-tijao_local-database.sql.gz backend:/tmp/
 docker compose cp /var/backups/tijao/<stamp>-tijao_local-files.tar backend:/tmp/
 docker compose cp /var/backups/tijao/<stamp>-tijao_local-private-files.tar backend:/tmp/
-docker compose exec backend bench --site tijao.local restore /tmp/<stamp>-tijao_local-database.sql.gz \
+docker compose exec backend bench --site tijao.local restore \
+  /tmp/<stamp>-tijao_local-database.sql.gz \
   --with-public-files /tmp/<stamp>-tijao_local-files.tar \
   --with-private-files /tmp/<stamp>-tijao_local-private-files.tar \
   --db-root-password "$DB_ROOT_PASSWORD"
